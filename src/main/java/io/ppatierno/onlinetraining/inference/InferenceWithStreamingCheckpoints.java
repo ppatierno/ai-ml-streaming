@@ -11,6 +11,8 @@ import ai.djl.inference.Predictor;
 import ai.djl.ndarray.NDList;
 import ai.djl.ndarray.NDManager;
 import ai.djl.nn.Block;
+import ai.djl.nn.SequentialBlock;
+import ai.djl.nn.core.Linear;
 import ai.djl.training.util.ProgressBar;
 import ai.djl.translate.NoopTranslator;
 import ai.djl.translate.TranslateException;
@@ -196,8 +198,20 @@ public final class InferenceWithStreamingCheckpoints {
             throws IOException, TranslateException, MalformedModelException {
 
         try (Model model = Model.newInstance("online-mlp", arguments.getEngine())) {
-            // Create the same architecture as training
+            // ============================================================================
+            // ARCHITECTURE SELECTION - MUST MATCH TRAINING CONFIGURATION
+            // ============================================================================
+            // IMPORTANT: The architecture here MUST match what was used during training!
+            // If you trained with MLP, use MLP here. If you trained with Linear, use Linear here.
+            //
+            // Option 1: MLP (Multi-Layer Perceptron) - for models trained with Adam (ACTIVE)
             Block block = new Mlp(INPUT_SIZE, NUM_CLASSES, new int[] {128, 64});
+
+            // Option 2: LINEAR (Single Layer) - for models trained with PassiveAggressive (COMMENTED)
+            // If you trained with PassiveAggressive and Linear model, uncomment this line
+            // and comment out the MLP line above:
+            // Block block = new SequentialBlock().add(Linear.builder().setUnits(NUM_CLASSES).build());
+            
             model.setBlock(block);
 
             // Load the checkpoint

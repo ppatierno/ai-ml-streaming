@@ -9,6 +9,8 @@ import ai.djl.basicmodelzoo.basic.Mlp;
 import ai.djl.metric.Metrics;
 import ai.djl.ndarray.types.Shape;
 import ai.djl.nn.Block;
+import ai.djl.nn.SequentialBlock;
+import ai.djl.nn.core.Linear;
 import ai.djl.training.DefaultTrainingConfig;
 import ai.djl.training.EasyTrain;
 import ai.djl.training.Trainer;
@@ -18,6 +20,7 @@ import ai.djl.training.listener.TrainingListener;
 import ai.djl.training.loss.Loss;
 import io.ppatierno.common.datasource.DataSource;
 import io.ppatierno.common.datasource.DataSourceFactory;
+import io.ppatierno.common.optimizer.PassiveAggressiveFactory;
 import io.ppatierno.common.util.Arguments;
 
 import org.slf4j.Logger;
@@ -72,16 +75,62 @@ public final class TrainOnlineWithStreamingData {
         }
 
         try (Model model = Model.newInstance("online-mlp", arguments.getEngine())) {
-            // Construct neural network - simple MLP for demonstration
+            // ============================================================================
+            // ARCHITECTURE SELECTION
+            // ============================================================================
+            // Choose the model architecture based on your optimizer choice:
+            //
+            // Option 1: MLP (Multi-Layer Perceptron) - USE WITH ADAM OPTIMIZER (ACTIVE)
+            // - Best for: Complex non-linear patterns, general-purpose learning
+            // - Layers: Input -> 128 -> 64 -> Output
             Block block = new Mlp(INPUT_SIZE, NUM_CLASSES, new int[] {128, 64});
+
+            // Option 2: LINEAR (Single Layer) - USE WITH PASSIVEAGGRESSIVE OPTIMIZER (COMMENTED)
+            // - Best for: Linearly separable problems, online learning, streaming data
+            // - Layers: Input -> Output (direct linear transformation)
+            // - To use this, comment out the MLP line above and uncomment the line below:
+            // Block block = new SequentialBlock().add(Linear.builder().setUnits(NUM_CLASSES).build());
+
             model.setBlock(block);
 
-            // Setup training configuration
+            // ============================================================================
+            // OPTIMIZER SELECTION
+            // ============================================================================
+            // Choose the optimizer that matches your architecture:
+            //
+            // Option 1: ADAM OPTIMIZER (default, ACTIVE) - USE WITH MLP
+            // - Adaptive learning rates with momentum
+            // - Works well with deep networks
+            // - General-purpose optimizer
             DefaultTrainingConfig config =
                     new DefaultTrainingConfig(Loss.softmaxCrossEntropyLoss())
                             .addEvaluator(new Accuracy())
                             .optDevices(arguments.getMaxGpus())
                             .addTrainingListeners(TrainingListener.Defaults.logging(arguments.getOutputDir()));
+                            
+            // Option 2: PASSIVEAGGRESSIVE OPTIMIZER (COMMENTED) - USE WITH LINEAR MODEL
+            // - Designed for online learning scenarios
+            // - Passive when predictions are correct, aggressive when wrong
+            // - Best with linear models (single-layer classifiers)
+            // - PA-I variant recommended (bounded updates)
+            //
+            // To use PassiveAggressive:
+            // 1. Comment out the MLP block above and uncomment the SequentialBlock with Linear
+            // 2. Comment out the Adam config above
+            // 3. Uncomment the PassiveAggressive config below:
+            //
+            // DefaultTrainingConfig config =
+            //         new DefaultTrainingConfig(Loss.softmaxCrossEntropyLoss())
+            //                 .addEvaluator(new Accuracy())
+            //                 .optOptimizer(PassiveAggressiveFactory.createDefault())
+            //                 .optDevices(arguments.getMaxGpus())
+            //                 .addTrainingListeners(TrainingListener.Defaults.logging(arguments.getOutputDir()));
+            //
+            // Advanced PassiveAggressive configurations:
+            // - Conservative learning: PassiveAggressiveFactory.createConservative()
+            // - Aggressive learning: PassiveAggressiveFactory.createAggressive()
+            // - Custom aggressiveness: PassiveAggressiveFactory.createWithAggressiveness(0.5f)
+            // ============================================================================
 
             try (Trainer trainer = model.newTrainer(config)) {
                 trainer.setMetrics(new Metrics());
